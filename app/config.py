@@ -39,6 +39,10 @@ GENERIC_HOSTS = frozenset({
 FREE_MAIL_DOMAINS = frozenset({
     "gmail.com", "yahoo.com", "yahoo.co.in", "hotmail.com", "outlook.com",
     "rediffmail.com", "icloud.com",
+    # Also seen in the live SEBI lists, or common in India.
+    "yahoo.in", "yahoo.co.uk", "ymail.com", "rocketmail.com", "live.com", "live.in",
+    "outlook.in", "msn.com", "me.com", "googlemail.com", "zohomail.in", "zohomail.com",
+    "protonmail.com", "proton.me", "aol.com", "mail.com", "rediff.com",
 })
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
@@ -50,3 +54,5 @@ def db_path() -> Path:
 
 def gemini_api_key() -> str | None:
     return os.getenv("GEMINI_API_KEY") or None
+
+RAW_DIR = Path("data/raw")
