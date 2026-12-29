@@ -5,48 +5,255 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PehleCheck</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1rem;
-         line-height: 1.45; overflow-wrap: anywhere; }
-  textarea { box-sizing: border-box; width: 100%; min-height: 9rem; font: inherit; padding: .6rem; }
-  button { font: inherit; padding: .6rem 1.2rem; margin-top: .5rem; cursor: pointer; }
-  #headline { border-left: .5rem solid; padding: .5rem .75rem; font-size: 1.15rem; }
-  #headline.IMPERSONATION_RISK, #headline.HIGH_RISK { border-color: #c62828; }
-  #headline.CAUTION { border-color: #e69500; }
-  #headline.INCONCLUSIVE { border-color: #777; }
-  ul { padding-left: 1.1rem; }
-  li { margin-bottom: .6rem; }
-  .subject { display: block; font-weight: 600; }
-  .note, small { opacity: .75; font-size: .9rem; }
-  #error { color: #c62828; }
+  :root {
+    color-scheme: light dark;
+    --paper: #eef1f5; --card: #ffffff; --ink: #13213a; --muted: #52607a; --line: #d5dbe5;
+    --blue: #1d4bb8; --blue-press: #163b93; --blue-tint: #e8eefb; --on-blue: #ffffff;
+    --red: #b3261e; --amber: #855400; --amber-tint: #fff0c2;
+    --shadow: 0 1px 2px rgb(19 33 58 / .07), 0 10px 24px -14px rgb(19 33 58 / .28);
+    --display: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #0e1522; --card: #172133; --ink: #e8edf6; --muted: #a3b0c7; --line: #2d3a52;
+      --blue: #8fb0ff; --blue-press: #b0c7ff; --blue-tint: #1f2f50; --on-blue: #0e1522;
+      --red: #ff9a91; --amber: #ffd06b; --amber-tint: #3a2e0e;
+      --shadow: 0 1px 2px rgb(0 0 0 / .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.5;
+         font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+         overflow-wrap: anywhere; }
+  .wrap { max-width: 44rem; margin: 0 auto; padding: 0 1rem; }
+  h1, h2 { font-family: var(--display); line-height: 1.15; margin: 0; }
+  h2 { font-size: 1.25rem; font-weight: 700; }
+  p { margin: 0; }
+  a { color: var(--blue); text-underline-offset: .18em; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+
+  header { background: var(--card); border-bottom: 1px solid var(--line); }
+  header .wrap { padding-top: 1.5rem; padding-bottom: 1.25rem; }
+  .brand { display: flex; align-items: center; gap: .7rem; }
+  .brand svg { flex: none; width: 2.75rem; height: 2.75rem; fill: var(--blue); }
+  .brand rect { fill: var(--on-blue); }
+  h1 { font-size: 2.25rem; font-weight: 700; letter-spacing: -.01em; }
+  .tagline { margin-top: .75rem; font-size: 1.15rem; max-width: 32rem; }
+
+  .freshness { margin-top: 1.25rem; border-top: 2px solid var(--ink); padding-top: .5rem; }
+  .freshness > p { font-size: .85rem; color: var(--muted); }
+  .freshness ul { list-style: none; margin: .5rem 0 0; padding: 0; display: grid;
+                  grid-template-columns: repeat(3, auto);
+                  justify-content: space-between; }
+  .freshness li { padding: 0 0 0 .6rem; border-left: 1px solid var(--line); min-width: 0; }
+  .freshness li:first-child { border-left: 0; padding-left: 0; }
+  .freshness a, .freshness li > span { display: block; font-size: .8rem; }
+  .freshness strong { display: block; font-family: var(--display); font-size: 1rem; }
+  .freshness .missing strong { color: var(--amber); }
+
+  main.wrap { padding-top: 1.25rem; padding-bottom: 2.5rem; display: grid;
+              grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem;
+          box-shadow: var(--shadow); padding: 1rem; }
+
+  label { display: block; font-family: var(--display); font-size: 1.25rem; font-weight: 700; }
+  textarea { display: block; width: 100%; min-height: 11rem; margin-top: .6rem; padding: .75rem;
+             font: inherit; color: inherit; background: var(--paper); resize: vertical;
+             border: 1px solid var(--muted); border-radius: .5rem; }
+  textarea[aria-invalid="true"] { border: 2px solid var(--red); }
+  .counter { text-align: right; font-size: .85rem; color: var(--muted); margin-top: .25rem;
+             font-variant-numeric: tabular-nums; }
+  .counter.over { color: var(--red); font-weight: 700; }
+  .examples { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .6rem; }
+  .examples > span { font-size: .9rem; color: var(--muted); width: 100%; }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { cursor: wait; opacity: .6; }
+  .pill { min-height: 2.5rem; padding: .35rem .85rem; border-radius: 2rem; font-size: .9rem;
+          background: var(--blue-tint); color: var(--ink); border: 1px solid transparent; }
+  .pill:hover:enabled { border-color: var(--blue); }
+  .privacy { margin-top: 1rem; border-top: 1px solid var(--line); padding-top: .75rem;
+             font-size: .875rem; color: var(--muted); }
+  .privacy strong { display: block; color: var(--ink); }
+  #button { width: 100%; min-height: 3.25rem; margin-top: .85rem; border: 0; border-radius: .5rem;
+            background: var(--blue); color: var(--on-blue); font-family: var(--display);
+            font-size: 1.2rem; font-weight: 700; }
+  #button:hover:enabled { background: var(--blue-press); }
+
+  .skeleton p { font-weight: 600; margin-bottom: .75rem; }
+  .bone { height: .9rem; border-radius: .3rem; background: var(--line); margin-top: .7rem;
+          animation: pulse 1.2s ease-in-out infinite alternate; }
+  .bone.tall { height: 4.5rem; }
+  .bone.short { width: 60%; }
+  @keyframes pulse { to { opacity: .4; } }
+
+  #error { border: 2px solid var(--red); border-radius: .75rem; background: var(--card);
+           padding: .85rem 1rem; }
+  #error strong { display: block; color: var(--red); font-family: var(--display); font-size: 1.15rem; }
+
+  #result { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  /* Verdict colours stay the same in light and dark: a warning sign should not change. */
+  .verdict { display: flex; flex-direction: column; gap: .5rem; border-radius: .75rem;
+             padding: 1.25rem 1rem; color: #fff; scroll-margin-top: .75rem; }
+  .verdict .level { display: flex; align-items: center; gap: .5rem; font-weight: 600; }
+  .mark { display: grid; place-items: center; width: 1.75rem; height: 1.75rem; flex: none;
+          border: 2px solid; border-radius: 50%; font-weight: 800; }
+  #headline { font-family: var(--display); font-size: 1.65rem; font-weight: 700; line-height: 1.2; }
+  .verdict.IMPERSONATION_RISK { background: #7d0f45; border: .35rem double #ffd0e2; }
+  .verdict.HIGH_RISK { background: #b3261e; }
+  .verdict.CAUTION { background: #ffc83d; color: #2b1d00; }
+  .verdict.INCONCLUSIVE { background: #44536b; border: 2px dashed #e1e7f0; }
+
+  .rows { list-style: none; margin: .5rem 0 0; padding: 0; }
+  .rows li { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr); gap: .5rem;
+             padding: .85rem 0; border-top: 1px solid var(--line); }
+  .badge { justify-self: start; align-self: start; white-space: nowrap; font-size: .75rem; font-weight: 700;
+           border: 1px solid var(--line); border-radius: .3rem; padding: .1rem .45rem; }
+  .badge.high { background: #b3261e; border-color: #b3261e; color: #fff; }
+  .badge.medium { background: var(--amber-tint); border-color: var(--amber); color: var(--amber); }
+  .badge.info { color: var(--muted); }
+  .subject { display: inline-block; max-width: 100%; margin-top: .4rem; padding: .15rem .65rem;
+             border-radius: 1rem; background: var(--blue-tint); font-size: .875rem; font-weight: 600; }
+  .source { display: block; width: fit-content; margin-top: .3rem; font-size: .875rem; }
+  .checked { border-top: 1px solid var(--line); padding-top: .75rem; font-size: .8rem;
+             color: var(--muted); }
+  .checked ul { margin: .25rem 0 0; padding-left: 1.1rem; }
+
+  .explain { background: var(--blue-tint); box-shadow: none; }
+  #explanation { margin-top: .5rem; max-width: 36rem; white-space: pre-line; }
+  #origin { margin-top: .5rem; font-size: .8rem; color: var(--muted); }
+
+  #steps { list-style: none; margin: .65rem 0 0; padding: 0; display: grid;
+           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  #steps li { display: grid; }
+  .action { display: flex; flex-direction: column; gap: .35rem; min-height: 7.5rem; padding: .8rem;
+            background: var(--card); border: 1px solid var(--line); border-radius: .75rem;
+            box-shadow: var(--shadow); color: var(--ink); text-decoration: none; }
+  a.action:hover { border-color: var(--blue); }
+  .action b { font-family: var(--display); font-size: 1.05rem; line-height: 1.2; color: var(--blue); }
+  .action span { font-size: .85rem; line-height: 1.4; }
+  .action.call { background: var(--blue); border-color: var(--blue); }
+  .action.call b, .action.call span { color: var(--on-blue); }
+  .action.call b { font-size: 2rem; }
+
+  footer { font-size: .8rem; color: var(--muted); }
+
+  @media (min-width: 40rem) {
+    .card { padding: 1.5rem; }
+    h1 { font-size: 2.75rem; }
+    #headline { font-size: 2rem; }
+    .verdict { padding: 1.75rem 1.5rem; }
+    .examples > span { width: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { .bone { animation: none; } }
 </style>
 </head>
 <body>
-<h1>PehleCheck</h1>
-<p>Paise bhejne se pehle, investment message yahan paste karein.</p>
-<form id="form">
-  <label for="text">Message</label>
-  <textarea id="text" required></textarea>
-  <p class="note">Personal details mat daaliye. We do not store your message.
-     The AI explanation, when switched on, sends a copy with phone numbers, e-mails and UPI IDs
-     hidden to Google.</p>
-  <button id="button" type="submit">Check karo</button>
-</form>
-<p id="status" role="status" hidden>Check ho raha hai...</p>
-<p id="error" role="alert" hidden></p>
-<section id="result" hidden aria-live="polite">
-  <p id="headline"></p>
-  <h2>Kya mila</h2>
-  <ul id="evidence"></ul>
-  <h2>Ab kya karein</h2>
-  <ul id="steps"></ul>
-  <h2>Explanation</h2>
-  <p id="explanation"></p>
-  <h2>Lists</h2>
-  <ul id="lists"></ul>
-</section>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <svg viewBox="0 0 44 44" aria-hidden="true">
+        <path d="M13 1h18l12 12v18L31 43H13L1 31V13z"/>
+        <rect x="14" y="12" width="5.5" height="20" rx="1.5"/>
+        <rect x="24.5" y="12" width="5.5" height="20" rx="1.5"/>
+      </svg>
+      <h1>PehleCheck</h1>
+    </div>
+    <p class="tagline">Paise bhejne se pehle, investment message yahan check karein.</p>
+    <div class="freshness">
+      <p id="fresh-title" role="status">Regulator lists ki date load ho rahi hai...</p>
+      <ul id="freshness" aria-labelledby="fresh-title"></ul>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <form id="form" class="card">
+    <label for="text">Message yahan paste karein</label>
+    <textarea id="text" required aria-describedby="counter privacy"
+              placeholder="WhatsApp, Telegram ya SMS ka investment message"></textarea>
+    <p id="counter" class="counter">0 / 5000</p>
+    <div class="examples" role="group" aria-labelledby="examples-title">
+      <span id="examples-title">Try an example</span>
+    </div>
+    <p id="privacy" class="privacy">
+      <strong>Personal details mat daaliye. We do not store your message.</strong>
+      The AI explanation, when switched on, sends a copy with phone numbers, e-mails and UPI IDs
+      hidden to Google.
+    </p>
+    <button id="button" type="submit">Check karo</button>
+  </form>
+
+  <div id="status" class="card skeleton" role="status" hidden>
+    <p>Check ho raha hai...</p>
+    <div class="bone tall"></div>
+    <div class="bone"></div>
+    <div class="bone"></div>
+    <div class="bone short"></div>
+  </div>
+
+  <div id="error" role="alert" hidden>
+    <strong id="error-title"></strong>
+    <p id="error-text"></p>
+  </div>
+
+  <section id="result" hidden aria-label="Result">
+    <div id="verdict" class="verdict" tabindex="-1">
+      <p class="level"><span id="mark" class="mark" aria-hidden="true"></span><span id="level"></span></p>
+      <p id="headline"></p>
+    </div>
+    <div class="card">
+      <h2>Kya mila</h2>
+      <ul id="evidence" class="rows"></ul>
+      <div class="checked">
+        <p>Is check mein ye lists dekhi gayi:</p>
+        <ul id="lists"></ul>
+      </div>
+    </div>
+    <div class="card explain">
+      <h2>Explanation</h2>
+      <p id="explanation"></p>
+      <p id="origin"></p>
+    </div>
+    <div>
+      <h2>Ab kya karein</h2>
+      <ul id="steps"></ul>
+    </div>
+  </section>
+
+  <footer>PehleCheck sirf listed records se compare karta hai. Ye investment advice nahi hai.</footer>
+</main>
+
 <script>
   const byId = (id) => document.getElementById(id);
+  const LIMIT = 5000;
+
+  const LEVELS = {
+    IMPERSONATION_RISK: { label: "Impersonation risk", mark: "!!" },
+    HIGH_RISK: { label: "High risk", mark: "!" },
+    CAUTION: { label: "Caution", mark: "!" },
+    INCONCLUSIVE: { label: "Inconclusive", mark: "?" },
+  };
+  const SEVERITY = { high: "High", medium: "Medium", info: "Note" };
+  const LIST_NAMES = { rbi_alert: "RBI Alert List", sebi_ia: "SEBI IA", sebi_ra: "SEBI RA" };
+  const STEP_TITLES = [
+    ["tel:1930", "1930"],
+    ["https://cybercrime.gov.in", "cybercrime.gov.in"],
+    ["https://scores.sebi.gov.in", "SEBI SCORES"],
+    ["https://siportal.sebi.gov.in", "SEBI Check"],
+  ];
+  // Made-up names, numbers and links only.
+  const EXAMPLES = [
+    ["Impersonation pitch",
+     "Namaste, main Suryodaya Demo Advisors (SEBI registered INA999999001) se bol rahi hoon. "
+     + "Guaranteed 30% monthly return. Fees surya.tips@ybl par bhejein, WhatsApp 9999977777."],
+    ["RBI forex alert",
+     "Zorvex FX par forex trading shuru karo. 5% daily profit pakka! "
+     + "Register: https://zorvexfx.example"],
+    ["Benign disclaimer",
+     "Mutual fund investments are subject to market risks. "
+     + "Read all scheme related documents carefully."],
+  ];
 
   function add(parent, tag, text, className) {
     const node = document.createElement(tag);
@@ -56,44 +263,130 @@
     return node;
   }
 
-  function addLink(parent, text, url) {
-    if (!/^(https:|tel:)/i.test(url || "")) return add(parent, "span", text);
-    const link = add(parent, "a", text);
+  function addLink(parent, text, url, className) {
+    if (!/^(https:|tel:)/i.test(url || "")) return add(parent, "span", text, className);
+    const link = add(parent, "a", text, className);
     link.href = url;
     link.rel = "noopener noreferrer";
-    if (url.startsWith("https:")) link.target = "_blank";
+    if (/^https:/i.test(url)) link.target = "_blank";
     return link;
   }
 
+  function formatDate(iso) {
+    const date = new Date(iso + "T00:00:00");
+    return isNaN(date) ? iso
+      : date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  async function loadFreshness() {
+    const title = byId("fresh-title");
+    try {
+      const response = await fetch("/health");
+      if (!response.ok) throw new Error("server");
+      const health = await response.json();
+      for (const list of health.lists) {
+        const row = add(byId("freshness"), "li", "", list.loaded ? "" : "missing");
+        addLink(row, LIST_NAMES[list.key] || list.name, list.url);
+        add(row, "strong", list.loaded ? formatDate(list.list_date) : "Not loaded");
+      }
+      title.textContent = health.status === "ok"
+        ? "Regulator lists, is date tak"
+        : "Kuch lists load nahi hain, unse check nahi hoga";
+    } catch (failure) {
+      title.textContent = "Lists ki date abhi load nahi ho payi.";
+    }
+  }
+
+  function showEvidence(item) {
+    const row = add(byId("evidence"), "li", "");
+    add(row, "span", SEVERITY[item.severity] || "Note", "badge " + item.severity);
+    const body = add(row, "div", "");
+    add(body, "p", item.text);
+    if (item.subject) add(body, "span", item.subject, "subject");
+    if (item.source_url) addLink(body, "Official source", item.source_url, "source");
+  }
+
+  function showStep(step) {
+    const known = STEP_TITLES.find(([prefix]) => step.url.startsWith(prefix));
+    const call = step.url.startsWith("tel:");
+    const link = addLink(add(byId("steps"), "li", ""), "", step.url,
+                         call ? "action call" : "action");
+    if (known) add(link, "b", known[1]);
+    add(link, "span", step.text);
+  }
+
   function show(card) {
-    const headline = byId("headline");
-    headline.textContent = card.headline;
-    headline.className = card.risk_level;
+    const level = LEVELS[card.risk_level] || LEVELS.INCONCLUSIVE;
+    byId("verdict").className = "verdict " + card.risk_level;
+    byId("mark").textContent = level.mark;
+    byId("level").textContent = level.label;
+    byId("headline").textContent = card.headline;
     for (const id of ["evidence", "steps", "lists"]) byId(id).replaceChildren();
 
-    for (const item of card.evidence) {
-      const row = add(byId("evidence"), "li", "");
-      add(row, "span", item.text + " ");
-      if (item.source_url) addLink(row, "Official source", item.source_url);
-      if (item.subject) add(row, "span", item.subject, "subject");
-    }
-    for (const step of card.next_steps) addLink(add(byId("steps"), "li", ""), step.text, step.url);
+    card.evidence.forEach(showEvidence);
+    card.next_steps.forEach(showStep);
     byId("explanation").textContent = card.explanation;
+    byId("origin").textContent = card.explanation_source === "llm"
+      ? "AI explanation. Risk level rules se tay hota hai, AI se nahi."
+      : "Template explanation.";
     for (const list of card.lists) {
       const row = add(byId("lists"), "li", "");
       addLink(row, list.name, list.url);
-      add(row, "small", list.loaded ? " — list date " + list.list_date : " — not loaded");
+      add(row, "span", list.loaded ? ", list date " + formatDate(list.list_date) : ", not loaded");
     }
     byId("result").hidden = false;
+    byId("verdict").focus({ preventScroll: true });
+    byId("verdict").scrollIntoView({
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
   }
+
+  // No hard cap on the textarea: a long paste must never be cut without the person seeing it.
+  function count() {
+    const length = [...byId("text").value.trim()].length;
+    const over = length > LIMIT;
+    byId("counter").textContent = length + " / " + LIMIT + (over ? " — message chhota karein" : "");
+    byId("counter").classList.toggle("over", over);
+    byId("text").setAttribute("aria-invalid", String(over));
+  }
+
+  function setBusy(busy) {
+    for (const button of byId("form").querySelectorAll("button")) button.disabled = busy;
+    byId("text").readOnly = busy;
+    byId("status").hidden = !busy;
+  }
+
+  function clearOutput() {
+    byId("error").hidden = true;
+    byId("result").hidden = true;
+  }
+
+  function fail(tooLong) {
+    byId("error-title").textContent = tooLong ? "Message ki length theek karein"
+                                              : "Check nahi ho paya";
+    byId("error-text").textContent = tooLong
+      ? "Message 1 se 5000 characters ka hona chahiye."
+      : "Thodi der baad try karein. Tab tak paise mat bhejiye.";
+    byId("error").hidden = false;
+  }
+
+  for (const [name, text] of EXAMPLES) {
+    const pill = add(document.querySelector(".examples"), "button", name, "pill");
+    pill.type = "button";
+    pill.addEventListener("click", () => {
+      byId("text").value = text;
+      count();
+      byId("form").requestSubmit();
+    });
+  }
+
+  // An old verdict must not sit under a new message.
+  byId("text").addEventListener("input", () => { count(); clearOutput(); });
 
   byId("form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = byId("button");
-    button.disabled = true;
-    byId("status").hidden = false;
-    byId("error").hidden = true;
-    byId("result").hidden = true;
+    clearOutput();
+    setBusy(true);
     try {
       const response = await fetch("/check", {
         method: "POST",
@@ -101,17 +394,18 @@
         body: JSON.stringify({ text: byId("text").value }),
       });
       if (!response.ok) throw new Error(response.status === 422 ? "length" : "server");
-      show(await response.json());
+      const card = await response.json();
+      setBusy(false);
+      show(card);
     } catch (failure) {
-      byId("error").textContent = failure.message === "length"
-        ? "Message 1 se 5000 characters ka hona chahiye."
-        : "Check nahi ho paya. Thodi der baad try karein. Tab tak paise mat bhejiye.";
-      byId("error").hidden = false;
+      fail(failure.message === "length");
     } finally {
-      button.disabled = false;
-      byId("status").hidden = true;
+      setBusy(false);
     }
   });
+
+  count();
+  loadFreshness();
 </script>
 </body>
 </html>
