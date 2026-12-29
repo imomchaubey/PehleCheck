@@ -45,3 +45,27 @@ class Extracted(BaseModel):
     upi_ids: list[str] = []
     handles: list[str] = []
     return_claims: list[ReturnClaim] = []
+
+
+class EntityHit(BaseModel):
+    source_key: str
+    entity_id: int
+    name: str
+    reg_no: str | None = None
+    valid_until: date | None = None
+    via: Literal["reg_no", "name_exact", "name_fuzzy", "domain"]
+    score: float
+
+
+class ContactCheck(BaseModel):
+    kind: Literal["phone", "domain", "upi"]
+    value: str
+    status: Literal["match", "mismatch", "no_record", "confirm_on_sebi_check"]
+
+
+class MatchResult(BaseModel):
+    hits: list[EntityHit] = []
+    contacts: list[ContactCheck] = []
+    reg_nos_not_found: list[str] = []
+    reg_nos_not_checked: list[str] = []
+    impersonation: bool = False
