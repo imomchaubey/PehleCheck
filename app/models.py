@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -26,3 +27,21 @@ class ListStatus(BaseModel):
     list_date: date | None = None
     fetched_at: datetime | None = None
     row_count: int = 0
+
+
+class ReturnClaim(BaseModel):
+    percent: float | None = None
+    multiplier: float | None = None
+    period: Literal["day", "week", "month", "year"] | None = None
+
+
+class Extracted(BaseModel):
+    reg_nos: list[str] = []
+    malformed_reg_nos: list[str] = []
+    phones: list[str] = []
+    emails: list[str] = []
+    urls: list[str] = []
+    domains: list[str] = []
+    upi_ids: list[str] = []
+    handles: list[str] = []
+    return_claims: list[ReturnClaim] = []
