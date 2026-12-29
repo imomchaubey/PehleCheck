@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from enum import Enum
 from typing import Literal
 
 from pydantic import BaseModel
@@ -69,3 +70,42 @@ class MatchResult(BaseModel):
     reg_nos_not_found: list[str] = []
     reg_nos_not_checked: list[str] = []
     impersonation: bool = False
+
+
+class RiskLevel(str, Enum):
+    IMPERSONATION_RISK = "IMPERSONATION_RISK"
+    HIGH_RISK = "HIGH_RISK"
+    CAUTION = "CAUTION"
+    INCONCLUSIVE = "INCONCLUSIVE"
+
+
+class Severity(str, Enum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    INFO = "info"
+
+
+class Evidence(BaseModel):
+    code: str
+    severity: Severity
+    text: str  # our own wording only
+    subject: str | None = None  # names and values from the pitch or the lists
+    list_name: str | None = None
+    list_date: date | None = None
+    source_url: str | None = None
+
+
+class NextStep(BaseModel):
+    text: str
+    url: str
+
+
+class EvidenceCard(BaseModel):
+    risk_level: RiskLevel
+    headline: str
+    evidence: list[Evidence]
+    next_steps: list[NextStep]
+    lists: list[ListStatus]
+    explanation: str
+    explanation_source: Literal["template", "llm"] = "template"
+    llm_claims: list[str] = []
