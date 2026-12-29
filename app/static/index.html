@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PehleCheck</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 0 auto; padding: 1rem;
+         line-height: 1.45; overflow-wrap: anywhere; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 9rem; font: inherit; padding: .6rem; }
+  button { font: inherit; padding: .6rem 1.2rem; margin-top: .5rem; cursor: pointer; }
+  #headline { border-left: .5rem solid; padding: .5rem .75rem; font-size: 1.15rem; }
+  #headline.IMPERSONATION_RISK, #headline.HIGH_RISK { border-color: #c62828; }
+  #headline.CAUTION { border-color: #e69500; }
+  #headline.INCONCLUSIVE { border-color: #777; }
+  ul { padding-left: 1.1rem; }
+  li { margin-bottom: .6rem; }
+  .subject { display: block; font-weight: 600; }
+  .note, small { opacity: .75; font-size: .9rem; }
+  #error { color: #c62828; }
+</style>
+</head>
+<body>
+<h1>PehleCheck</h1>
+<p>Paise bhejne se pehle, investment message yahan paste karein.</p>
+<form id="form">
+  <label for="text">Message</label>
+  <textarea id="text" maxlength="5000" required></textarea>
+  <p class="note">Personal details mat daaliye. We do not store your message.
+     The AI explanation, when switched on, sends a copy with phone numbers, e-mails and UPI IDs
+     hidden to Google.</p>
+  <button id="button" type="submit">Check karo</button>
+</form>
+<p id="status" role="status" hidden>Check ho raha hai...</p>
+<p id="error" role="alert" hidden></p>
+<section id="result" hidden aria-live="polite">
+  <p id="headline"></p>
+  <h2>Kya mila</h2>
+  <ul id="evidence"></ul>
+  <h2>Ab kya karein</h2>
+  <ul id="steps"></ul>
+  <h2>Explanation</h2>
+  <p id="explanation"></p>
+  <h2>Lists</h2>
+  <ul id="lists"></ul>
+</section>
+<script>
+  const byId = (id) => document.getElementById(id);
+
+  function add(parent, tag, text, className) {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (className) node.className = className;
+    parent.appendChild(node);
+    return node;
+  }
+
+  function addLink(parent, text, url) {
+    if (!/^(https:|tel:)/i.test(url || "")) return add(parent, "span", text);
+    const link = add(parent, "a", text);
+    link.href = url;
+    link.rel = "noopener noreferrer";
+    if (url.startsWith("https:")) link.target = "_blank";
+    return link;
+  }
+
+  function show(card) {
+    const headline = byId("headline");
+    headline.textContent = card.headline;
+    headline.className = card.risk_level;
+    for (const id of ["evidence", "steps", "lists"]) byId(id).replaceChildren();
+
+    for (const item of card.evidence) {
+      const row = add(byId("evidence"), "li", "");
+      add(row, "span", item.text + " ");
+      if (item.source_url) addLink(row, "Official source", item.source_url);
+      if (item.subject) add(row, "span", item.subject, "subject");
+    }
+    for (const step of card.next_steps) addLink(add(byId("steps"), "li", ""), step.text, step.url);
+    byId("explanation").textContent = card.explanation;
+    for (const list of card.lists) {
+      const row = add(byId("lists"), "li", "");
+      addLink(row, list.name, list.url);
+      add(row, "small", list.loaded ? " — list date " + list.list_date : " — not loaded");
+    }
+    byId("result").hidden = false;
+  }
+
+  byId("form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = byId("button");
+    button.disabled = true;
+    byId("status").hidden = false;
+    byId("error").hidden = true;
+    byId("result").hidden = true;
+    try {
+      const response = await fetch("/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: byId("text").value }),
+      });
+      if (!response.ok) throw new Error(response.status === 422 ? "length" : "server");
+      show(await response.json());
+    } catch (failure) {
+      byId("error").textContent = failure.message === "length"
+        ? "Message 1 se 5000 characters ka hona chahiye."
+        : "Check nahi ho paya. Thodi der baad try karein. Tab tak paise mat bhejiye.";
+      byId("error").hidden = false;
+    } finally {
+      button.disabled = false;
+      byId("status").hidden = true;
+    }
+  });
+</script>
+</body>
+</html>
