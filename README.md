@@ -62,10 +62,13 @@ Tools: `verify_entity`, `check_claims`, `list_freshness`. Ingest first, then add
 - A firm that uses a phone, website or UPI ID missing from SEBI's record is flagged, even if the
   contact is its own. SEBI's lists hold no websites or UPI IDs; the website is taken from the
   firm's e-mail domain.
-- Only Indian 10-digit phone numbers are compared. Telegram and Instagram handles are extracted
-  but not compared.
+- Only Indian 10-digit phone numbers are compared. An e-mail address or Telegram or Instagram
+  handle that is not on a named firm's record is a caution, not impersonation.
 - Names are matched by spelling. A heavily misspelt name, or a one-word adviser name with no
-  mention of SEBI, registration, advice or research, is not matched.
+  mention of SEBI, registration, advice or research, is not matched. A one-word or everyday-word
+  adviser name never gives more than a caution on its own.
+- Links to regulators and large platforms (SEBI, SmartODR, WhatsApp, YouTube, LinkedIn and so on)
+  are not compared.
 - Claim rules are keyword patterns in Hinglish, English and some Hindi.
 - Phone numbers, e-mails and UPI IDs are masked before the Gemini call. Names in a pitch are not.
   Google uses free-tier prompts to improve its products.

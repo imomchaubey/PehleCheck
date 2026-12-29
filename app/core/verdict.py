@@ -5,7 +5,8 @@ from app.core.wording import HEADLINES, NEXT_STEPS
 from app.models import (Evidence, EvidenceCard, Extracted, ListStatus, MatchResult, RiskLevel,
                         Severity)
 
-_KIND = {"phone": "phone number", "domain": "website", "upi": "UPI ID"}
+_KIND = {"phone": "phone number", "domain": "website", "upi": "UPI ID",
+         "email": "e-mail address", "handle": "Telegram or Instagram account"}
 _REG_LISTS = {"INA": "sebi_ia", "INH": "sebi_ra"}
 
 
@@ -28,9 +29,10 @@ def _list_item(status: ListStatus, result: MatchResult) -> Evidence:
                         text=f"Not found on {where}.{note}", **source)
     severity, note = Severity.INFO, " This does not show that the sender is this entity."
     if rbi:
-        exact = any(h.via != "name_fuzzy" for h in hits)
+        exact = any(h.via != "name_fuzzy" and not h.weak for h in hits)
         severity = Severity.HIGH if exact else Severity.MEDIUM
-        note = "" if exact else " The name in the message is a close spelling, not an exact one."
+        note = "" if exact else (" A name or link in the message resembles a listed one; "
+                                 "it may not be the same.")
     return Evidence(code="LIST_FOUND", severity=severity, text=f"Found on {where}.{note}",
                     subject="; ".join(h.name for h in hits[:3]), **source)
 
@@ -41,16 +43,32 @@ def build_card(ex: Extracted, result: MatchResult, flags: list[Evidence],
     by_key = {s.key: s for s in lists}
 
     for contact in result.contacts:
+        if contact.status not in ("mismatch", "no_record"):
+            continue
         kind = _KIND[contact.kind]
-        if contact.status == "mismatch":
+        code, severity = "CONTACT_MISMATCH", Severity.HIGH
+        if contact.kind in ("email", "handle"):
+            code, severity = "CONTACT_NOT_ON_RECORD", Severity.MEDIUM
+            text = f"This {kind} is not on the official SEBI record of the named entity."
+        elif not result.impersonation:  # the only name matched is ordinary words
+            code, severity = "NAME_MAY_BE_ORDINARY_WORDS", Severity.MEDIUM
+            text = (f"Words in this message are also a listed entity's name, and this {kind} "
+                    "is not on its record.")
+        elif contact.status == "mismatch":
             text = f"This {kind} does not match the official SEBI record of the named entity."
-        elif contact.status == "no_record":
+        else:
             text = (f"The official SEBI record has no {kind} to compare, "
                     f"so this {kind} is not on that record.")
-        else:
-            continue
-        evidence.append(Evidence(code="CONTACT_MISMATCH", severity=Severity.HIGH, text=text,
-                                 subject=contact.value))
+        evidence.append(Evidence(code=code, severity=severity, text=text, subject=contact.value))
+
+    compared = {c.value for c in result.contacts}
+    for kind, values in (("email", ex.emails), ("handle", ex.handles), ("upi", ex.upi_ids)):
+        evidence += [
+            Evidence(code="NOT_COMPARED", severity=Severity.INFO, subject=value,
+                     text=f"Not checked: this {_KIND[kind]} is not compared with any list.")
+            for value in values
+            if value not in compared and not (kind == "upi" and value.split("@")[1].startswith("valid"))
+        ]
 
     for reg_no in result.reg_nos_not_found:
         status = by_key[_REG_LISTS[reg_no[:3]]]

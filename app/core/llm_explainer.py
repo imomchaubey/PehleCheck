@@ -2,6 +2,7 @@
 import html
 import json
 import logging
+import re
 import sqlite3
 from datetime import datetime, timezone
 from enum import Enum
@@ -18,7 +19,12 @@ from app.models import EvidenceCard
 
 log = logging.getLogger(__name__)
 
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
+# Reassurance, permission to pay, and links: none belongs in an explanation.
+_REASSURES = re.compile(
+    r"https?://|www\.|safely|befik[a]?r|reliable|approved|\breal\b|bharos|tension\s+(?:mat|na)"
+    r"|laga\s+sakte|kar\s*sakte\s+h|no\s+risk|koi\s+(?:fraud|risk|dikkat)\s+nah"
+    r"|भरोसा|बेफिक्र|लगा\s*सकते", re.I)
 MAX_CHARS = 600
 TIMEOUT_MS = 10_000
 
@@ -97,6 +103,9 @@ class GeminiExplainer:
         text = output.explanation.strip()
         if not text or len(text) > MAX_CHARS or has_forbidden(text):
             raise ValueError("unusable explanation")
+        known = set(re.findall(r"\d+", " ".join(f"{e.text} {e.list_date}" for e in card.evidence)))
+        if _REASSURES.search(text) or not set(re.findall(r"\d+", text)) <= known:
+            raise ValueError("explanation reassures or adds a link or number")
         if not output.cited or not set(output.cited) <= {e.code for e in card.evidence}:
             raise ValueError("explanation not tied to the evidence")
 

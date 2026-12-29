@@ -34,6 +34,7 @@ class ReturnClaim(BaseModel):
     percent: float | None = None
     multiplier: float | None = None
     period: Literal["day", "week", "month", "year"] | None = None
+    span: int = 1  # "in 5 days" is period "day", span 5
 
 
 class Extracted(BaseModel):
@@ -54,12 +55,13 @@ class EntityHit(BaseModel):
     name: str
     reg_no: str | None = None
     valid_until: date | None = None
-    via: Literal["reg_no", "name_exact", "name_fuzzy", "domain"]
+    via: Literal["reg_no", "name_exact", "name_fuzzy", "domain", "phone"]
     score: float
+    weak: bool = False  # the name is also ordinary words
 
 
 class ContactCheck(BaseModel):
-    kind: Literal["phone", "domain", "upi"]
+    kind: Literal["phone", "domain", "upi", "email", "handle"]
     value: str
     status: Literal["match", "mismatch", "no_record", "confirm_on_sebi_check"]
 

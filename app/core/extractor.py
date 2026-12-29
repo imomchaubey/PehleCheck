@@ -2,22 +2,27 @@
 import re
 from urllib.parse import urlsplit
 
-from app.config import GENERIC_HOSTS
+from app.config import is_shared_host
 from app.core.normalize import normalize_text
 from app.models import Extracted, ReturnClaim
 
-_REG = re.compile(r"(?<![A-Z0-9])IN([AHZ])[ -]?(\d(?:[ -]?\d){8})(?![A-Z0-9])", re.I)
-_BAD_REG = re.compile(r"(?<![A-Z0-9])IN[AHZ][ -]?\d{4,}", re.I)
+_REG = re.compile(r"(?<![A-Z0-9])IN([AHZP])[ -]?(\d(?:[ -]?\d){8})(?![A-Z0-9])", re.I)
+_BAD_REG = re.compile(r"(?<![A-Z0-9])IN[AHZP][ -]?\d{4,}", re.I)
 
 _SCHEME_URL = re.compile(r"(?:https?://|(?<![\w.@-])www\.)[^\s<>\"'।]+", re.I)
-_TLDS = "com|in|co|org|net|io|app|me|info|biz|xyz|online|site|live|club|vip|top|pro|shop|trade|cc"
+_TLDS = ("com|in|co|org|net|io|app|me|info|biz|xyz|online|site|live|club|vip|top|pro|shop|trade|cc|uk|us"
+         "|icu|finance|store|exchange|capital|money|fund|trading|markets|market|fx|vc|ai|ltd|group"
+         "|world|tech|space|website|fun|buzz|link|click|help|support|news|cloud|digital|network"
+         "|global|services|company|solutions|investments|financial|forex|broker")
 # The lookahead stops "alpari.com.evil.example" from being read as "alpari.com".
 _BARE_URL = re.compile(
     rf"(?<![\w@./-])(?:[a-z0-9-]+\.)+(?:{_TLDS})(?![\w-]|\.[a-z0-9])(?:/[^\s<>\"'।]*)?", re.I)
 _EMAIL = re.compile(r"[A-Za-z0-9._+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}")
 _UPI = re.compile(r"[A-Za-z0-9._-]{2,}@[A-Za-z][A-Za-z0-9]+(?![\w-]|\.\w)")
-_PHONE = re.compile(r"(?<![A-Za-z0-9])(\+?91[ -]?|0[ -]?)?([1-9](?:[ -]?\d){9})(?!\d)")
-_OTHER_NUMBER = re.compile(r"(?<![A-Za-z0-9])\+?\d(?:[ -]?\d){7,}")
+# What people put between the digits of a number.
+_SEP = r"[ .\-()/]{0,3}"
+_PHONE = re.compile(rf"(?<!\d)(\+?91{_SEP}|0{_SEP})?([1-9](?:{_SEP}\d){{9}})(?!\d)")
+_OTHER_NUMBER = re.compile(rf"\+?\d(?:{_SEP}\d){{7,}}")
 
 _PATH_HANDLE = re.compile(
     r"(?<![\w.-])(t\.me|telegram\.me|instagram\.com)/(\+?[A-Za-z0-9_.-]+)", re.I)
@@ -27,13 +32,22 @@ _AT_HANDLE = re.compile(
 _PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b|pratishat|प्रतिशत)", re.I)
 _TIMES = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)\s*(?:x\b|times\b|guna\b|गुना)", re.I)
 _WORD_TIMES = re.compile(r"\b(double|triple)\b|(डबल|दोगुना)", re.I)
+# "10000 lagao 50000 pao", "invest 10,000 get 50,000"
+_PUT_GET = (
+    re.compile(r"(\d[\d,]*)\s*(?:rs\.?|rupees|₹|/-)?\s*(?:lagao|lagaye|lagaiye|lagaaye)\b\D{0,25}?"
+               r"(\d[\d,]*)\s*(?:rs\.?|₹)?\s*(?:pao|paao|paye|kamao|milega|milenge|lo)\b", re.I),
+    re.compile(r"\binvest\s+(?:rs\.?\s*|₹\s*)?(\d[\d,]*)\D{0,25}?\bget\s+(?:rs\.?\s*|₹\s*)?"
+               r"(\d[\d,]*)", re.I),
+)
 _MONEY = re.compile(
     r"paisa|paise|money|return|profit|amount|invest|capital|fund|\brs\b|₹|पैसा|पैसे|मुनाफ", re.I)
+# A percentage that is a price cut or a market fall, not a promise.
+_NOT_A_RETURN = re.compile(r"\b(?:off|discount|sale|cashback|gir|gira|gire|down|fell|fall|falls)\b", re.I)
 _PERIODS = {
-    "day": r"\b(?:daily|day|din|roz|rozana)\b|रोज|दिन",
-    "week": r"\b(?:weekly|week|hafta|hafte)\b|हफ्त|सप्ताह",
-    "month": r"\b(?:monthly|month|mahina|mahine)\b|महीन",
-    "year": r"\b(?:yearly|annual|annually|year|saal)\b|\bp\.a\.|साल",
+    "day": r"\b(?:daily|days?|din|roz|rozana)\b|रोज|दिन",
+    "week": r"\b(?:weekly|weeks?|hafta|hafte)\b|हफ्त|सप्ताह",
+    "month": r"\b(?:monthly|months?|mahina|mahine)\b|\bp\.m\.|महीन|माह(?!ौ)",
+    "year": r"\b(?:yearly|annual|annually|years?|saal)\b|\bp\.a\.|साल",
 }
 
 
@@ -42,14 +56,20 @@ def _unique(items):
 
 
 def _host(url: str) -> str | None:
+    url = url.replace("\\", "/")  # browsers read a backslash as a slash
     try:
         host = urlsplit(url if "://" in url else f"//{url}").hostname
     except ValueError:
         return None
-    if not host or host in GENERIC_HOSTS:
+    # Stop at the first character no host can hold: "firm.in,join", "firm.in👉".
+    valid = re.match(r"[\w.-]+", host or "")
+    if not valid:
         return None
-    host = host.strip(".").removeprefix("www.")
-    return host if "." in host and host not in GENERIC_HOSTS else None
+    host = valid[0].strip(".-_")
+    if is_shared_host(host):
+        return None
+    host = host.removeprefix("www.")
+    return host if "." in host else None
 
 
 def _take(pattern: re.Pattern, text: str) -> tuple[list[str], str]:
@@ -64,29 +84,47 @@ def _phone(match: re.Match) -> str | None:
     return digits if match[1] or digits[0] in "6789" else None
 
 
-def _period(text: str, start: int, end: int) -> str | None:
+def _period(text: str, start: int, end: int) -> tuple[str | None, int]:
+    """The nearest time word within 25 characters, and how many of them ("5 days")."""
     offset = max(0, start - 25)
     window = text[offset:end + 25]
     nearest = []
     for period, pattern in _PERIODS.items():
         for m in re.finditer(pattern, window, re.I):
             gap = max(start - (offset + m.end()), (offset + m.start()) - end, 0)
-            nearest.append((gap, period))
-    return min(nearest)[1] if nearest else None
+            count = re.search(r"(?<![\d.%])(\d{1,3})\s*$", window[:m.start()])
+            nearest.append((gap, period, int(count[1]) or 1 if count else 1))
+    if not nearest:
+        return None, 1
+    _, period, span = min(nearest)
+    return period, span
 
 
 def _return_claims(text: str) -> list[ReturnClaim]:
     found = []
+
+    def add(match, **values):
+        period, span = _period(text, *match.span())
+        found.append((match.start(), ReturnClaim(period=period, span=span, **values)))
+
+    def near(pattern, match, reach):
+        return pattern.search(text[max(0, match.start() - reach):match.end() + reach])
+
     for m in _PERCENT.finditer(text):
-        found.append((m.start(), ReturnClaim(percent=float(m[1]), period=_period(text, *m.span()))))
+        if not near(_NOT_A_RETURN, m, 20):
+            add(m, percent=float(m[1]))
     for m in _TIMES.finditer(text):
-        found.append((m.start(), ReturnClaim(multiplier=float(m[1]), period=_period(text, *m.span()))))
+        if near(_MONEY, m, 40):  # not "2 times a day"
+            add(m, multiplier=float(m[1]))
     for m in _WORD_TIMES.finditer(text):
-        period = _period(text, *m.span())
         # "double check" is not a promise: require money or a time span nearby.
-        if period or _MONEY.search(text[max(0, m.start() - 40):m.end() + 40]):
-            multiplier = 3 if (m[1] or "").lower() == "triple" else 2
-            found.append((m.start(), ReturnClaim(multiplier=multiplier, period=period)))
+        if _period(text, *m.span())[0] or near(_MONEY, m, 40):
+            add(m, multiplier=3 if (m[1] or "").lower() == "triple" else 2)
+    for pattern in _PUT_GET:
+        for m in pattern.finditer(text):
+            put, get = (int(n.replace(",", "")) for n in m.groups())
+            if put and get / put >= 2:
+                add(m, multiplier=round(get / put, 2))
     claims = []
     for _, claim in sorted(found, key=lambda item: item[0]):
         if claim not in claims:
@@ -130,9 +168,18 @@ def extract(text: str) -> Extracted:
     )
 
 
+def _mask_numbers(text: str) -> str:
+    text = _PHONE.sub(lambda m: "[PHONE]" if _phone(m) else m[0], text)
+    # Foreign, landline and account numbers.
+    return _OTHER_NUMBER.sub("[PHONE]", text)
+
+
 def mask_pii(text: str) -> str:
     text = _EMAIL.sub("[EMAIL]", normalize_text(text))
     text = _UPI.sub("[UPI]", text)
-    text = _PHONE.sub(lambda m: "[PHONE]" if _phone(m) else m[0], text)
-    # Foreign, landline and account numbers. A SEBI reg number starts with letters and stays.
-    return _OTHER_NUMBER.sub("[PHONE]", text)
+    # SEBI registration numbers are public: mask only what lies between them.
+    out, last = [], 0
+    for reg in _REG.finditer(text):
+        out += [_mask_numbers(text[last:reg.start()]), reg[0]]
+        last = reg.end()
+    return "".join([*out, _mask_numbers(text[last:])])

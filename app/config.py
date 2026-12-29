@@ -36,6 +36,19 @@ GENERIC_HOSTS = frozenset({
     "play.google.com", "apps.apple.com",
 })
 
+# Platforms and regulators a firm may link to; subdomains included.
+SHARED_HOSTS = frozenset({
+    "whatsapp.com", "wa.me", "t.me", "telegram.me", "instagram.com", "facebook.com",
+    "youtube.com", "youtu.be", "linkedin.com", "x.com", "twitter.com", "forms.gle",
+    "play.google.com", "apps.apple.com",
+    "sebi.gov.in", "smartodr.in", "rbi.org.in", "cybercrime.gov.in", "nseindia.com", "bseindia.com",
+})
+
+
+def is_shared_host(host: str) -> bool:
+    return any(host == h or host.endswith("." + h) for h in SHARED_HOSTS | GENERIC_HOSTS)
+
+
 FREE_MAIL_DOMAINS = frozenset({
     "gmail.com", "yahoo.com", "yahoo.co.in", "hotmail.com", "outlook.com",
     "rediffmail.com", "icloud.com",
