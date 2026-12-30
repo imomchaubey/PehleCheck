@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: pehlecheck
+    runtime: python
+    plan: free
+    region: singapore
+    # The lists are downloaded during the build and ship with the deploy; nothing is committed.
+    # A list that fails to download fails the build, so the previous deploy stays live.
+    buildCommand: uv sync --frozen --no-dev && uv run --no-sync python -m app.ingest all
+    startCommand: uv run --no-sync uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        sync: false
